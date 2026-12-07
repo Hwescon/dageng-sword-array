@@ -1,0 +1,2097 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;"
+    />
+    <title>大庚剑阵 · 炫彩仙侠版</title>
+
+    <!-- Babel for in-browser JSX compilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Import Maps for dependencies -->
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@18.2.0",
+          "react/jsx-runtime": "https://esm.sh/react@18.2.0/jsx-runtime",
+          "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+          "three": "https://esm.sh/three@0.160.0",
+          "three/examples/jsm/utils/BufferGeometryUtils.js": "https://esm.sh/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js",
+          "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.12?external=react,react-dom,three",
+          "@react-three/postprocessing": "https://esm.sh/@react-three/postprocessing@2.16.0?external=react,react-dom,three,@react-three/fiber",
+          "postprocessing": "https://esm.sh/postprocessing@6.34.1?external=three",
+          "zustand": "https://esm.sh/zustand@4.4.7?external=react",
+          "@mediapipe/tasks-vision": "https://esm.sh/@mediapipe/tasks-vision@0.10.9"
+        }
+      }
+    </script>
+
+    <style>
+      :root {
+        font-family: 'PingFang SC', 'Microsoft YaHei', Inter, system-ui, sans-serif;
+        line-height: 1.5;
+        font-weight: 400;
+        color-scheme: dark;
+        color: rgba(255, 255, 255, 0.92);
+        background-color: #02040a;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        min-height: 100vh;
+        background-color: #02040a;
+        overflow: hidden;
+      }
+
+      #root {
+        width: 100vw;
+        height: 100vh;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        position: relative;
+      }
+
+      canvas {
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      .glass-panel {
+        background: rgba(8, 15, 28, 0.62);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+      }
+
+      .theme-btn {
+        transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .theme-btn:hover {
+        transform: translateY(-2px) scale(1.05);
+      }
+      .theme-btn:active {
+        transform: scale(0.96);
+      }
+
+      .mode-btn {
+        transition: all 0.2s ease;
+      }
+      .mode-btn:hover {
+        background: rgba(255, 255, 255, 0.14);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+      import React, { useState, useEffect, useRef, useMemo } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import * as THREE from 'three';
+      import { create } from 'zustand';
+      import { Canvas, useFrame, useThree } from '@react-three/fiber';
+      import { EffectComposer, Bloom } from '@react-three/postprocessing';
+      import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+      import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+
+      // ==========================================
+      // 剑身炫彩配色预设
+      // ==========================================
+      const SWORD_THEMES = {
+        BAMBOO: {
+          id: 'BAMBOO',
+          name: '青竹蜂云',
+          subtitle: '翠芒辟邪',
+          bladeColor: '#00ff88',
+          bladeTipColor: '#a7f3d0',
+          auraColor: '#ffdd44',
+          lightningColor: '#ffe066',
+          particleColor: '#55ffaa',
+          shieldColor: '#34d399',
+          swatch: 'linear-gradient(135deg, #00ff88 0%, #ffdd44 100%)',
+          isRainbow: false,
+        },
+        CRIMSON: {
+          id: 'CRIMSON',
+          name: '赤霄烈焰',
+          subtitle: '焚天熔金',
+          bladeColor: '#ff2a55',
+          bladeTipColor: '#ffaa77',
+          auraColor: '#ff9900',
+          lightningColor: '#ffbb33',
+          particleColor: '#ff5544',
+          shieldColor: '#fb7185',
+          swatch: 'linear-gradient(135deg, #ff2a55 0%, #ff9900 100%)',
+          isRainbow: false,
+        },
+        FROST: {
+          id: 'FROST',
+          name: '寒霜玄冰',
+          subtitle: '极光冷月',
+          bladeColor: '#00e5ff',
+          bladeTipColor: '#e0f7fa',
+          auraColor: '#60a5fa',
+          lightningColor: '#a5f3fc',
+          particleColor: '#38bdf8',
+          shieldColor: '#38bdf8',
+          swatch: 'linear-gradient(135deg, #00e5ff 0%, #3b82f6 100%)',
+          isRainbow: false,
+        },
+        THUNDER: {
+          id: 'THUNDER',
+          name: '紫霄神雷',
+          subtitle: '太虚电光',
+          bladeColor: '#c084fc',
+          bladeTipColor: '#f5d0fe',
+          auraColor: '#f472b6',
+          lightningColor: '#e879f9',
+          particleColor: '#d946ef',
+          shieldColor: '#c084fc',
+          swatch: 'linear-gradient(135deg, #a855f7 0%, #ec4899 100%)',
+          isRainbow: false,
+        },
+        GOLD: {
+          id: 'GOLD',
+          name: '庚金圣辉',
+          subtitle: '无坚不摧',
+          bladeColor: '#fbbf24',
+          bladeTipColor: '#fef9c3',
+          auraColor: '#ffffff',
+          lightningColor: '#fef08a',
+          particleColor: '#fde047',
+          shieldColor: '#f59e0b',
+          swatch: 'linear-gradient(135deg, #f59e0b 0%, #fef08a 100%)',
+          isRainbow: false,
+        },
+        RAINBOW: {
+          id: 'RAINBOW',
+          name: '幻彩流光',
+          subtitle: '七彩霓虹',
+          bladeColor: '#ff66cc',
+          bladeTipColor: '#ffffff',
+          auraColor: '#00ffff',
+          lightningColor: '#ff88ff',
+          particleColor: '#7dd3fc',
+          shieldColor: '#a78bfa',
+          swatch:
+            'conic-gradient(from 45deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30)',
+          isRainbow: true,
+        },
+      };
+
+      const isMobile =
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+          navigator.userAgent
+        ) || window.innerWidth < 768;
+
+      const CONFIG = {
+        swordCount: isMobile ? 320 : 540,
+        pathHistoryLength: 320,
+        maxSpeed: 38,
+        sprintSpeed: 76,
+        steerForce: 68, // 提升转向加速度，御剑更跟手
+        separationDist: 2.6,
+        separationForce: 10,
+        noiseScale: 0.28,
+        noiseStrength: 0.9,
+        shieldRadius: 17,
+        shieldOrbitSpeed: 2.8,
+        lotusRadius: 23,
+        lotusRotateSpeed: 2.5,
+        dagengRadius: 28,
+        dagengHeight: 22,
+        dagengRotateSpeed: 0.28,
+      };
+
+      // ==========================================
+      // 全局状态管理 (Zustand)
+      // ==========================================
+      const useHandStore = create((set, get) => ({
+        targetPosition: new THREE.Vector3(0, 0, 0),
+        pointerPosition: new THREE.Vector3(0, 0, 0),
+        isPointerActive: false,
+        isTracking: false,
+        gestureMode: 'LOTUS',
+        swordThemeKey: 'BAMBOO',
+        showWebcamPreview: false,
+        pathHistory: Array.from(
+          { length: CONFIG.pathHistoryLength },
+          () => new THREE.Vector3(0, 0, 0)
+        ),
+        lastDirection: new THREE.Vector3(1, 0, 0),
+
+        setTarget: (pos) => set({ targetPosition: pos }),
+        setPointer: (pos, active = true) =>
+          set({ pointerPosition: pos, isPointerActive: active }),
+        setTracking: (tracking) => set({ isTracking: tracking }),
+        setGestureMode: (mode) => set({ gestureMode: mode }),
+        setSwordThemeKey: (key) => set({ swordThemeKey: key }),
+        toggleWebcamPreview: () =>
+          set((s) => ({ showWebcamPreview: !s.showWebcamPreview })),
+
+        // 精细插值记录龙身轨迹，保证高速挥手时龙身不断裂、不卡顿
+        updatePath: (pos) => {
+          const { pathHistory, lastDirection } = get();
+          const last = pathHistory[0];
+          const diff = pos.clone().sub(last);
+          const dist = diff.length();
+
+          if (dist > 0.08) {
+            lastDirection.copy(diff.clone().normalize());
+            // 如果单帧移动距离较大，自动补间插值点，轨迹更顺滑
+            const steps = Math.min(6, Math.max(1, Math.floor(dist / 0.45)));
+            for (let s = 1; s <= steps; s++) {
+              const p = last.clone().lerp(pos, s / steps);
+              pathHistory.pop();
+              pathHistory.unshift(p);
+            }
+          }
+        },
+
+        // 当手势或鼠标悬停不动时，围绕目标点做盘旋记录，龙身优雅环绕指尖
+        coilPathAround: (center, time) => {
+          const { pathHistory } = get();
+          const coilRadius = 3.2;
+          const orbitPos = new THREE.Vector3(
+            center.x + Math.cos(time * 4.5) * coilRadius,
+            center.y + Math.sin(time * 4.5) * coilRadius,
+            center.z + Math.sin(time * 2.5) * 1.5
+          );
+          const last = pathHistory[0];
+          if (orbitPos.distanceTo(last) > 0.12) {
+            pathHistory.pop();
+            pathHistory.unshift(orbitPos);
+          }
+        },
+      }));
+
+      // ==========================================
+      // MediaPipe 手势追踪服务
+      // ==========================================
+      let globalVideo = null;
+      let globalLandmarker = null;
+      let initPromise = null;
+
+      function initHandTracking(videoElement) {
+        if (initPromise) return initPromise;
+
+        initPromise = (async () => {
+          globalVideo = videoElement;
+
+          try {
+            let isPortrait = false;
+            if (typeof screen !== 'undefined' && screen.orientation) {
+              isPortrait = screen.orientation.type.includes('portrait');
+            } else if (typeof window.orientation !== 'undefined') {
+              isPortrait = Math.abs(window.orientation) !== 90;
+            } else if (typeof window !== 'undefined') {
+              isPortrait = window.innerHeight > window.innerWidth;
+            }
+
+            const widthIdeal = isPortrait ? 480 : 640;
+            const heightIdeal = isPortrait ? 640 : 480;
+
+            const stream = await navigator.mediaDevices.getUserMedia({
+              video: {
+                width: { ideal: widthIdeal },
+                height: { ideal: heightIdeal },
+                facingMode: 'user',
+                frameRate: { ideal: 60, min: 30 },
+              },
+            });
+
+            videoElement.srcObject = stream;
+
+            await new Promise((resolve) => {
+              if (videoElement.readyState >= 2) {
+                resolve();
+              } else {
+                videoElement.onloadeddata = () => resolve();
+              }
+            });
+
+            await videoElement.play().catch((e) => {
+              console.warn('Auto-play failed, waiting for user interaction', e);
+            });
+
+            const isFileProtocol = window.location.protocol === 'file:';
+            const CDN_WASM =
+              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/wasm';
+            const CDN_MODEL =
+              'https://cdn.jsdelivr.net/gh/NicoleZ-code/TheSwordArray@main/React/public/models/hand_landmarker.task';
+            const LOCAL_WASM = './models/wasm';
+            const LOCAL_MODEL = './models/hand_landmarker.task';
+
+            const modelCandidates = isFileProtocol
+              ? [
+                  { wasm: CDN_WASM, model: CDN_MODEL },
+                  {
+                    wasm: CDN_WASM,
+                    model:
+                      'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+                  },
+                ]
+              : [
+                  { wasm: LOCAL_WASM, model: LOCAL_MODEL },
+                  { wasm: CDN_WASM, model: CDN_MODEL },
+                ];
+
+            let lastError = null;
+            for (const candidate of modelCandidates) {
+              try {
+                const vision = await FilesetResolver.forVisionTasks(
+                  candidate.wasm
+                );
+                globalLandmarker = await HandLandmarker.createFromOptions(
+                  vision,
+                  {
+                    baseOptions: {
+                      modelAssetPath: candidate.model,
+                      delegate: 'GPU',
+                    },
+                    runningMode: 'VIDEO',
+                    numHands: 1,
+                    minHandDetectionConfidence: 0.5,
+                    minHandPresenceConfidence: 0.5,
+                    minTrackingConfidence: 0.5,
+                  }
+                );
+                return true;
+              } catch (modelError) {
+                lastError = modelError;
+              }
+            }
+
+            const detail =
+              (lastError && (lastError.message || String(lastError))) ||
+              '未知错误';
+            throw new Error(
+              isFileProtocol
+                ? `手势模型未加载（本地文件限制），已自动开启鼠标/触控御剑模式。`
+                : `手势模型加载失败: ${detail}，已开启鼠标御剑模式。`
+            );
+          } catch (e) {
+            console.warn('Hand tracking fallback to interactive mode:', e);
+            window._handTrackingError =
+              e.message || '未检测到摄像头，已切换为鼠标/点击御剑模式';
+            initPromise = null;
+            return false;
+          }
+        })();
+
+        return initPromise;
+      }
+
+      // 优化后的手势识别：联合判断指节角度 + 指尖伸展距离比，更稳定灵敏
+      function detectGesture(landmarks) {
+        const wrist = landmarks[0];
+
+        const dist2D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+        const getAngle = (p1, p2, p3) => {
+          const v1 = { x: p1.x - p2.x, y: p1.y - p2.y, z: p1.z - p2.z };
+          const v2 = { x: p3.x - p2.x, y: p3.y - p2.y, z: p3.z - p2.z };
+          const dot = v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
+          const mag1 = Math.sqrt(v1.x * v1.x + v1.y * v1.y + v1.z * v1.z);
+          const mag2 = Math.sqrt(v2.x * v2.x + v2.y * v2.y + v2.z * v2.z);
+          if (mag1 === 0 || mag2 === 0) return 0;
+          const rad = Math.acos(Math.min(1, Math.max(-1, dot / (mag1 * mag2))));
+          return (rad * 180) / Math.PI;
+        };
+
+        const isFingerExtended = (fingerIdx) => {
+          if (fingerIdx === 0) {
+            // 拇指：结合角度与指尖到小指根部距离
+            const angle = getAngle(landmarks[1], landmarks[2], landmarks[3]);
+            const tipToPinkyMcp = dist2D(landmarks[4], landmarks[17]);
+            const palmWidth = dist2D(landmarks[5], landmarks[17]);
+            return angle > 145 && tipToPinkyMcp > palmWidth * 1.1;
+          }
+          const offset = fingerIdx * 4;
+          const mcp = landmarks[offset + 1];
+          const pip = landmarks[offset + 2];
+          const dip = landmarks[offset + 3];
+          const tip = landmarks[offset + 4];
+
+          const angle = getAngle(mcp, pip, dip);
+          const tipDist = dist2D(tip, wrist);
+          const pipDist = dist2D(pip, wrist);
+          return angle > 145 && tipDist > pipDist * 1.12;
+        };
+
+        const fingerExtended = [0, 1, 2, 3, 4].map(isFingerExtended);
+        const [thumb, index, middle, ring, pinky] = fingerExtended;
+        const extendedCount = fingerExtended.filter(Boolean).length;
+
+        const isFist = extendedCount <= 1 && !index && !middle;
+        const isRockGesture = index && pinky && !middle && !ring;
+        const isGunGesture = thumb && index && !middle && !ring && !pinky;
+        const isSwordGesture = index && middle && !ring && !pinky;
+        const isOpenPalm = index && middle && ring && pinky;
+
+        if (isFist) return 'SHIELD';
+        if (isRockGesture) return 'DAGENG';
+        if (isGunGesture || isSwordGesture) return 'DRAGON';
+        if (isOpenPalm) return 'LOTUS';
+
+        return null; // 过渡模糊姿态保持当前阵型，避免误跳变
+      }
+
+      // ==========================================
+      // 核心飞剑群组件 (SwordSwarm)
+      // ==========================================
+      const simplex = {
+        noise3D: (x, y, z) => {
+          return (
+            Math.sin(x * 1.2 + y * 0.8) *
+            Math.cos(y * 1.1 + z * 0.9) *
+            Math.sin(z * 0.7 + x * 1.3)
+          );
+        },
+      };
+
+      function SwordSwarm() {
+        const meshRef = useRef(null);
+        const auraRef = useRef(null);
+        const dummy = useMemo(() => new THREE.Object3D(), []);
+        const tempColor = useMemo(() => new THREE.Color(), []);
+        const baseColorObj = useMemo(() => new THREE.Color(), []);
+        const tipColorObj = useMemo(() => new THREE.Color(), []);
+        const auraBaseObj = useMemo(() => new THREE.Color(), []);
+        const auraTipObj = useMemo(() => new THREE.Color(), []);
+
+        const positions = useRef([]);
+        const velocities = useRef([]);
+        const scales = useRef(new Float32Array(CONFIG.swordCount).fill(1));
+        const smoothFormationCenter = useRef(new THREE.Vector3(0, 0, 0));
+
+        if (positions.current.length === 0) {
+          for (let i = 0; i < CONFIG.swordCount; i++) {
+            positions.current.push(
+              new THREE.Vector3(
+                (Math.random() - 0.5) * 26,
+                (Math.random() - 0.5) * 20,
+                (Math.random() - 0.5) * 14 - 4
+              )
+            );
+            velocities.current.push(new THREE.Vector3());
+          }
+          window.swordPositions = positions.current;
+        }
+
+        // 精致飞剑几何体
+        const geometry = useMemo(() => {
+          const bladeGeo = new THREE.ConeGeometry(0.13, 2.7, 4);
+          bladeGeo.scale(0.32, 1, 1.1);
+          bladeGeo.rotateX(Math.PI / 2);
+          bladeGeo.translate(0, 0, 1.05);
+
+          const guardGeo = new THREE.OctahedronGeometry(0.24, 0);
+          guardGeo.scale(1.4, 0.35, 0.5);
+          guardGeo.translate(0, 0, -0.22);
+
+          const handleGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.72, 6);
+          handleGeo.rotateX(Math.PI / 2);
+          handleGeo.translate(0, 0, -0.62);
+
+          const pommelGeo = new THREE.OctahedronGeometry(0.09, 0);
+          pommelGeo.translate(0, 0, -1.0);
+
+          // cone/cylinder 是 indexed，octahedron 是非 indexed，直接 merge 会失败；
+          // 统一转成非索引几何体后再合并，飞剑才有剑格/剑柄/剑首。
+          const merged = mergeGeometries(
+            [bladeGeo, guardGeo, handleGeo, pommelGeo].map((g) =>
+              g.index ? g.toNonIndexed() : g
+            )
+          );
+          return merged || bladeGeo;
+        }, []);
+
+        const material = useMemo(
+          () =>
+            new THREE.MeshBasicMaterial({
+              color: 0xffffff,
+              transparent: true,
+              opacity: 0.95,
+              toneMapped: false,
+            }),
+          []
+        );
+
+        const auraGeometry = useMemo(() => {
+          const auraGeo = new THREE.ConeGeometry(0.22, 3.1, 4);
+          auraGeo.scale(0.45, 1, 1.15);
+          auraGeo.rotateX(Math.PI / 2);
+          auraGeo.translate(0, 0, 1.02);
+          return auraGeo;
+        }, []);
+
+        const auraMaterial = useMemo(
+          () =>
+            new THREE.MeshBasicMaterial({
+              color: 0xffffff,
+              transparent: true,
+              opacity: 0.55,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              toneMapped: false,
+            }),
+          []
+        );
+
+        const lastTargetRef = useRef(new THREE.Vector3(0, 0, 0));
+
+        useFrame(({ clock }, rawDelta) => {
+          if (!meshRef.current) return;
+
+          const state = useHandStore.getState();
+          const {
+            targetPosition,
+            pointerPosition,
+            isPointerActive,
+            isTracking,
+            gestureMode,
+            swordThemeKey,
+            pathHistory,
+            updatePath,
+            coilPathAround,
+          } = state;
+
+          const theme = SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+          baseColorObj.set(theme.bladeColor);
+          tipColorObj.set(theme.bladeTipColor);
+          auraBaseObj.set(theme.auraColor);
+          auraTipObj.set(theme.bladeColor);
+
+          const time = clock.getElapsedTime();
+          const delta = Math.min(rawDelta || 1 / 60, 0.04);
+
+          let rawTarget;
+          const hasActiveInput = isTracking || isPointerActive;
+
+          if (isTracking) {
+            rawTarget = targetPosition;
+          } else if (isPointerActive) {
+            rawTarget = pointerPosition;
+          } else {
+            // 无人操作时的自动巡游
+            if (gestureMode === 'DRAGON') {
+              rawTarget = new THREE.Vector3(
+                Math.sin(time * 0.95) * 15,
+                Math.cos(time * 0.7) * 9,
+                Math.sin(time * 0.5) * 7
+              );
+            } else {
+              rawTarget = new THREE.Vector3(
+                Math.sin(time * 0.45) * 2.5,
+                Math.cos(time * 0.35) * 1.8,
+                0
+              );
+            }
+          }
+
+          // 阵心紧随目标点（高响应系数，消除滞后拖拽感）
+          const centerLerp = hasActiveInput
+            ? 1 - Math.pow(0.0005, delta)
+            : 1 - Math.pow(0.05, delta);
+          smoothFormationCenter.current.lerp(rawTarget, centerLerp);
+          const currentTarget = smoothFormationCenter.current;
+
+          // 处理龙身轨迹：移动时实时延伸，静止时盘旋护主
+          const moveDelta = currentTarget.distanceTo(lastTargetRef.current);
+          lastTargetRef.current.copy(currentTarget);
+
+          if (gestureMode === 'DRAGON') {
+            if (moveDelta > 0.05 || !hasActiveInput) {
+              updatePath(currentTarget);
+            } else {
+              coilPathAround(currentTarget, time);
+            }
+          } else {
+            pathHistory.pop();
+            pathHistory.unshift(currentTarget.clone());
+          }
+
+          for (let i = 0; i < CONFIG.swordCount; i++) {
+            const pos = positions.current[i];
+            const vel = velocities.current[i];
+            const target = new THREE.Vector3();
+            const ratio = i / CONFIG.swordCount;
+
+            if (gestureMode === 'SHIELD') {
+              // ============ 护盾模式：球形旋转剑盾 ============
+              const phi = Math.acos(1 - (2 * (i + 0.5)) / CONFIG.swordCount);
+              const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+
+              const orbitX =
+                CONFIG.shieldRadius *
+                Math.sin(phi) *
+                Math.cos(theta + time * CONFIG.shieldOrbitSpeed);
+              const orbitY =
+                CONFIG.shieldRadius *
+                Math.sin(phi) *
+                Math.sin(theta + time * CONFIG.shieldOrbitSpeed);
+              const orbitZ = CONFIG.shieldRadius * Math.cos(phi);
+
+              const rotatedX =
+                orbitX * Math.cos(time * 0.35) - orbitZ * Math.sin(time * 0.35);
+              const rotatedZ =
+                orbitX * Math.sin(time * 0.35) + orbitZ * Math.cos(time * 0.35);
+
+              target.set(
+                currentTarget.x + rotatedX + Math.sin(time * 3 + i) * 0.2,
+                currentTarget.y + orbitY + Math.cos(time * 3 + i * 0.7) * 0.2,
+                currentTarget.z + rotatedZ
+              );
+            } else if (gestureMode === 'LOTUS') {
+              // ============ 莲花模式：黄金角斐波那契绽放 ============
+              const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+              const maxRadius = CONFIG.lotusRadius;
+              const minRadius = 5.2;
+
+              const rRatio = Math.sqrt(ratio);
+              const r = minRadius + (maxRadius - minRadius) * rRatio;
+
+              const swirl = (1 - rRatio) * 1.2;
+              const theta =
+                i * goldenAngle + time * CONFIG.lotusRotateSpeed + swirl;
+
+              const breathe = 1 + Math.sin(time * 2.2 - rRatio * 4) * 0.05;
+              const currentR = r * breathe;
+
+              const x = currentR * Math.cos(theta);
+              const y = currentR * Math.sin(theta);
+              const z = Math.sin(time * 2.5 + rRatio * 6) * 0.55;
+
+              target.set(
+                currentTarget.x + x,
+                currentTarget.y + y,
+                currentTarget.z + z
+              );
+            } else if (gestureMode === 'DAGENG') {
+              // ============ 大庚剑阵：镇派巨剑 + 万剑归宗 ============
+              if (i === 0) {
+                target.set(
+                  currentTarget.x,
+                  currentTarget.y + 5.0 + Math.sin(time * 2) * 0.4,
+                  currentTarget.z
+                );
+              } else {
+                const effectiveI = i - 1;
+                const effectiveCount = CONFIG.swordCount - 1;
+
+                const layerCount = 10;
+                const perLayer = Math.max(
+                  1,
+                  Math.floor(effectiveCount / layerCount)
+                );
+                const layerIdx = Math.floor(effectiveI / perLayer);
+                const idxInLayer = effectiveI % perLayer;
+
+                const radius = CONFIG.dagengRadius + layerIdx * 1.5 + 2.5;
+                const dir = layerIdx % 2 === 0 ? 1 : -1;
+                const theta =
+                  (idxInLayer / perLayer) * Math.PI * 2 +
+                  time * CONFIG.dagengRotateSpeed * dir * (1 + layerIdx * 0.05);
+
+                const hCenter = currentTarget.y - 7;
+                const hRange = CONFIG.dagengHeight;
+                const hRand = Math.sin(effectiveI * 13.1) * 0.5 + 0.5;
+                const height =
+                  hCenter +
+                  (hRand - 0.5) * hRange +
+                  Math.sin(time * 2 + layerIdx) * 0.7;
+
+                target.set(
+                  currentTarget.x + Math.cos(theta) * radius,
+                  height,
+                  currentTarget.z + Math.sin(theta) * radius
+                );
+              }
+            } else {
+              // ============ 游龙模式：龙头紧随指尖，龙身蜿蜒 ============
+              if (i < 6) {
+                target.copy(currentTarget);
+                target.x += Math.sin(time * 10 + i) * 0.3;
+                target.y += Math.cos(time * 10 + i) * 0.3;
+              } else {
+                const pathIdx = i * 0.65;
+                const idxA = Math.min(
+                  Math.floor(pathIdx),
+                  pathHistory.length - 1
+                );
+                const idxB = Math.min(idxA + 1, pathHistory.length - 1);
+                const alpha = pathIdx - Math.floor(pathIdx);
+
+                if (pathHistory[idxA] && pathHistory[idxB]) {
+                  target.lerpVectors(
+                    pathHistory[idxA],
+                    pathHistory[idxB],
+                    alpha
+                  );
+                } else if (pathHistory[idxA]) {
+                  target.copy(pathHistory[idxA]);
+                } else {
+                  target.copy(currentTarget);
+                }
+
+                const spiralAngle = time * 6.5 - i * 0.18;
+                const spiralRadius = Math.min(1.5, i * 0.008);
+                target.x += Math.cos(spiralAngle) * spiralRadius;
+                target.y += Math.sin(spiralAngle) * spiralRadius;
+
+                const ns = CONFIG.noiseScale;
+                const na =
+                  CONFIG.noiseStrength *
+                  (0.75 + Math.sin(time * 2 + i * 0.05) * 0.35);
+                target.x += simplex.noise3D(pos.x * ns, pos.y * ns, time) * na;
+                target.y +=
+                  simplex.noise3D(pos.y * ns, pos.z * ns, time + 100) * na;
+                target.z +=
+                  simplex.noise3D(pos.z * ns, pos.x * ns, time + 200) * na;
+              }
+            }
+
+            // 高响应速度与转向力
+            let speed =
+              gestureMode === 'SHIELD' ? CONFIG.sprintSpeed : CONFIG.maxSpeed;
+            const distToTarget = target.distanceTo(pos);
+            if (distToTarget > 3.5) speed = CONFIG.sprintSpeed;
+            else if (distToTarget < 1.2)
+              speed = Math.max(8, distToTarget * CONFIG.maxSpeed);
+
+            const desired = target.sub(pos);
+            const d = desired.length();
+            if (d > 0) {
+              desired.normalize();
+              if (d < 8) {
+                desired.multiplyScalar(speed * (d / 8));
+              } else {
+                desired.multiplyScalar(speed);
+              }
+            }
+
+            const steer = desired.sub(vel);
+            const steerFactor =
+              gestureMode === 'SHIELD' ||
+              gestureMode === 'LOTUS' ||
+              gestureMode === 'DAGENG'
+                ? 3.8
+                : i < 12
+                ? 3.2
+                : 1.6;
+            steer.clampLength(0, CONFIG.steerForce * delta * steerFactor);
+            vel.add(steer);
+
+            if (
+              i > 0 &&
+              gestureMode !== 'SHIELD' &&
+              (gestureMode !== 'LOTUS' || !hasActiveInput)
+            ) {
+              const prev = positions.current[i - 1];
+              const diff = pos.clone().sub(prev);
+              const sepDist = diff.length();
+              if (sepDist < CONFIG.separationDist && sepDist > 0.01) {
+                diff
+                  .normalize()
+                  .multiplyScalar(CONFIG.separationForce * delta);
+                vel.add(diff);
+              }
+            }
+
+            pos.add(vel.clone().multiplyScalar(delta));
+            dummy.position.copy(pos);
+
+            // 飞剑朝向
+            let lookTarget;
+            if (gestureMode === 'SHIELD') {
+              if (vel.length() > 0.15) {
+                lookTarget = pos.clone().add(vel.clone().normalize());
+              } else {
+                const relPos = pos.clone().sub(currentTarget);
+                const tangent = new THREE.Vector3(
+                  -relPos.z,
+                  0,
+                  relPos.x
+                ).normalize();
+                lookTarget = pos.clone().add(tangent);
+              }
+            } else if (gestureMode === 'LOTUS') {
+              const outward = pos.clone().sub(currentTarget).normalize();
+              lookTarget = pos.clone().add(outward);
+            } else if (gestureMode === 'DAGENG') {
+              lookTarget = pos.clone().add(new THREE.Vector3(0, -1, 0));
+            } else {
+              lookTarget = pos
+                .clone()
+                .add(vel.length() > 0.1 ? vel : new THREE.Vector3(0, 0, -1));
+            }
+            dummy.lookAt(lookTarget);
+
+            // 独立缩放
+            let targetScale = 1.05;
+            if (gestureMode === 'DAGENG') {
+              targetScale = i === 0 ? 6.5 : 1.45;
+            } else if (gestureMode === 'DRAGON' && i < 6) {
+              targetScale = 1.65 - i * 0.08;
+            }
+
+            const lerpSpeed = i === 0 && gestureMode === 'DAGENG' ? 0.06 : 0.1;
+            scales.current[i] = THREE.MathUtils.lerp(
+              scales.current[i],
+              targetScale,
+              lerpSpeed
+            );
+            const s = scales.current[i];
+
+            dummy.scale.set(s, s, s);
+            dummy.updateMatrix();
+            meshRef.current.setMatrixAt(i, dummy.matrix);
+
+            // 炫彩实例颜色
+            const pulseWave = Math.sin(time * 4 - ratio * 12) * 0.5 + 0.5;
+            if (theme.isRainbow) {
+              const hue = (ratio * 1.5 - time * 0.25) % 1;
+              tempColor.setHSL(
+                hue < 0 ? hue + 1 : hue,
+                0.95,
+                i === 0 && gestureMode === 'DAGENG'
+                  ? 0.72
+                  : 0.58 + pulseWave * 0.12
+              );
+              meshRef.current.setColorAt(i, tempColor);
+
+              if (auraRef.current) {
+                const auraHue = (hue + 0.15) % 1;
+                tempColor.setHSL(auraHue, 1.0, 0.65);
+                auraRef.current.setColorAt(i, tempColor);
+              }
+            } else {
+              tempColor.lerpColors(
+                baseColorObj,
+                tipColorObj,
+                i === 0 && gestureMode === 'DAGENG' ? 0.75 : pulseWave * 0.55
+              );
+              meshRef.current.setColorAt(i, tempColor);
+
+              if (auraRef.current) {
+                tempColor.lerpColors(auraBaseObj, auraTipObj, pulseWave * 0.45);
+                auraRef.current.setColorAt(i, tempColor);
+              }
+            }
+
+            // 外层剑气光晕
+            if (auraRef.current) {
+              const isAuraActive =
+                i === 0 && gestureMode === 'DAGENG'
+                  ? true
+                  : gestureMode === 'SHIELD'
+                  ? Math.sin(time * 24 + i * 0.5) > -0.2
+                  : Math.sin(time * 16 + i * 0.65) > 0.05;
+
+              if (!isAuraActive) {
+                dummy.scale.set(0, 0, 0);
+              } else {
+                const auraScale = s * (1.22 + pulseWave * 0.25);
+                dummy.scale.set(auraScale, auraScale, auraScale);
+              }
+              dummy.updateMatrix();
+              auraRef.current.setMatrixAt(i, dummy.matrix);
+            }
+          }
+
+          meshRef.current.instanceMatrix.needsUpdate = true;
+          if (meshRef.current.instanceColor) {
+            meshRef.current.instanceColor.needsUpdate = true;
+          }
+          if (auraRef.current) {
+            auraRef.current.instanceMatrix.needsUpdate = true;
+            if (auraRef.current.instanceColor) {
+              auraRef.current.instanceColor.needsUpdate = true;
+            }
+          }
+        });
+
+        return (
+          <group>
+            <instancedMesh
+              ref={meshRef}
+              args={[geometry, material, CONFIG.swordCount]}
+              frustumCulled={false}
+            />
+            <instancedMesh
+              ref={auraRef}
+              args={[auraGeometry, auraMaterial, CONFIG.swordCount]}
+              frustumCulled={false}
+            />
+          </group>
+        );
+      }
+
+      // ==========================================
+      // 辟邪神雷 · 多段折线电弧 (DivineLightning)
+      // ==========================================
+      function DivineLightning() {
+        const lineRef = useRef(null);
+        const MAX_BOLTS = 85;
+        const SEGMENTS_PER_BOLT = 3;
+
+        const geometry = useMemo(() => {
+          const geo = new THREE.BufferGeometry();
+          const posArray = new Float32Array(
+            MAX_BOLTS * SEGMENTS_PER_BOLT * 2 * 3
+          );
+          geo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+          return geo;
+        }, []);
+
+        const material = useMemo(
+          () =>
+            new THREE.LineBasicMaterial({
+              color: 0xffdd44,
+              transparent: true,
+              opacity: 0.9,
+              blending: THREE.AdditiveBlending,
+              toneMapped: false,
+            }),
+          []
+        );
+
+        const intensityRef = useRef(0);
+        const tempColor = useMemo(() => new THREE.Color(), []);
+
+        useFrame(({ clock }) => {
+          if (!lineRef.current) return;
+
+          const { gestureMode, swordThemeKey } = useHandStore.getState();
+          const theme = SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+          const time = clock.getElapsedTime();
+
+          if (theme.isRainbow) {
+            tempColor.setHSL((time * 0.4) % 1, 1.0, 0.65);
+            material.color.copy(tempColor);
+          } else {
+            material.color.set(theme.lightningColor);
+          }
+
+          const targetIntensity =
+            gestureMode === 'DAGENG'
+              ? 1.0
+              : gestureMode === 'SHIELD'
+              ? 0.35
+              : 0.18;
+
+          intensityRef.current = THREE.MathUtils.lerp(
+            intensityRef.current,
+            targetIntensity,
+            0.05
+          );
+          const intensity = intensityRef.current;
+
+          const flashSpeed = 16 + intensity * 12;
+          const flashThreshold = 0.65 - intensity * 0.45;
+          const boltCount = Math.floor(15 + intensity * (MAX_BOLTS - 15));
+          const maxDist = 7 + intensity * 20;
+          const jitter = 0.45 + intensity * 0.65;
+
+          const flash = Math.sin(time * flashSpeed) > flashThreshold;
+          lineRef.current.visible = flash;
+          if (!flash) return;
+
+          const positions = window.swordPositions;
+          if (!positions || positions.length === 0) return;
+
+          const posAttr = lineRef.current.geometry.attributes.position;
+          const arr = posAttr.array;
+          let idx = 0;
+
+          for (let i = 0; i < boltCount; i++) {
+            const a = Math.floor(Math.random() * CONFIG.swordCount);
+            const b = Math.floor(Math.random() * CONFIG.swordCount);
+            if (a >= positions.length || b >= positions.length) continue;
+
+            const pA = positions[a];
+            const pB = positions[b];
+
+            if (pA.distanceTo(pB) < maxDist) {
+              let prevX = pA.x;
+              let prevY = pA.y;
+              let prevZ = pA.z;
+
+              for (let s = 1; s <= SEGMENTS_PER_BOLT; s++) {
+                const t = s / SEGMENTS_PER_BOLT;
+                const isLast = s === SEGMENTS_PER_BOLT;
+                const nextX = isLast
+                  ? pB.x
+                  : THREE.MathUtils.lerp(pA.x, pB.x, t) +
+                    (Math.random() - 0.5) * jitter * 2.2;
+                const nextY = isLast
+                  ? pB.y
+                  : THREE.MathUtils.lerp(pA.y, pB.y, t) +
+                    (Math.random() - 0.5) * jitter * 2.2;
+                const nextZ = isLast
+                  ? pB.z
+                  : THREE.MathUtils.lerp(pA.z, pB.z, t) +
+                    (Math.random() - 0.5) * jitter * 2.2;
+
+                arr[idx++] = prevX;
+                arr[idx++] = prevY;
+                arr[idx++] = prevZ;
+                arr[idx++] = nextX;
+                arr[idx++] = nextY;
+                arr[idx++] = nextZ;
+
+                prevX = nextX;
+                prevY = nextY;
+                prevZ = nextZ;
+              }
+            }
+          }
+
+          while (idx < arr.length) arr[idx++] = 0;
+          posAttr.needsUpdate = true;
+        });
+
+        return (
+          <lineSegments ref={lineRef} geometry={geometry} material={material} />
+        );
+      }
+
+      // ==========================================
+      // 剑气灵盾光罩 (ShieldOrb)
+      // ==========================================
+      function ShieldOrb() {
+        const meshRef = useRef(null);
+        const glowRef = useRef(null);
+        const tempColor = useMemo(() => new THREE.Color(), []);
+
+        const innerMaterial = useMemo(
+          () =>
+            new THREE.MeshBasicMaterial({
+              color: 0x34d399,
+              wireframe: true,
+              transparent: true,
+              opacity: 0,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              toneMapped: false,
+            }),
+          []
+        );
+
+        const glowMaterial = useMemo(
+          () =>
+            new THREE.MeshBasicMaterial({
+              color: 0x34d399,
+              transparent: true,
+              opacity: 0,
+              side: THREE.BackSide,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              toneMapped: false,
+            }),
+          []
+        );
+
+        useFrame(({ clock }) => {
+          const {
+            targetPosition,
+            pointerPosition,
+            isTracking,
+            isPointerActive,
+            gestureMode,
+            swordThemeKey,
+          } = useHandStore.getState();
+
+          const theme = SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+          const time = clock.getElapsedTime();
+          const shouldShow = gestureMode === 'SHIELD';
+
+          if (meshRef.current && glowRef.current) {
+            const targetOpacity = shouldShow ? 0.22 : 0;
+            const currentOpacity = meshRef.current.material.opacity;
+            const newOpacity = THREE.MathUtils.lerp(
+              currentOpacity,
+              targetOpacity,
+              0.08
+            );
+
+            meshRef.current.material.opacity = newOpacity;
+            glowRef.current.material.opacity = newOpacity * 0.6;
+
+            meshRef.current.visible = newOpacity > 0.005;
+            glowRef.current.visible = newOpacity > 0.005;
+
+            if (theme.isRainbow) {
+              tempColor.setHSL((time * 0.25) % 1, 0.95, 0.6);
+              innerMaterial.color.copy(tempColor);
+              glowMaterial.color.copy(tempColor);
+            } else {
+              innerMaterial.color.set(theme.shieldColor);
+              glowMaterial.color.set(theme.bladeColor);
+            }
+
+            const currentPos = isTracking
+              ? targetPosition
+              : isPointerActive
+              ? pointerPosition
+              : new THREE.Vector3(0, 0, 0);
+
+            meshRef.current.position.lerp(currentPos, 0.22);
+            glowRef.current.position.lerp(currentPos, 0.22);
+
+            const breathe = 1 + Math.sin(time * 2.5) * 0.03;
+            meshRef.current.scale.setScalar(breathe);
+            glowRef.current.scale.setScalar(breathe * 1.08);
+
+            meshRef.current.rotation.y = time * 0.25;
+            meshRef.current.rotation.x = time * 0.12;
+          }
+        });
+
+        return (
+          <group>
+            <mesh ref={meshRef}>
+              <icosahedronGeometry args={[CONFIG.shieldRadius * 0.96, 2]} />
+              <primitive object={innerMaterial} attach="material" />
+            </mesh>
+            <mesh ref={glowRef}>
+              <sphereGeometry args={[CONFIG.shieldRadius * 1.06, 32, 32]} />
+              <primitive object={glowMaterial} attach="material" />
+            </mesh>
+          </group>
+        );
+      }
+
+      // ==========================================
+      // 稳定运镜控制器 (CameraController)
+      // ==========================================
+      function CameraController() {
+        const { camera } = useThree();
+        const smoothCamPos = useRef(new THREE.Vector3(0, 2, 36));
+        const smoothLookAt = useRef(new THREE.Vector3(0, 0, 0));
+        const smoothZoom = useRef(36);
+
+        useFrame(({ clock }) => {
+          const { isTracking, isPointerActive, gestureMode } =
+            useHandStore.getState();
+          const time = clock.getElapsedTime();
+
+          // 保持稳定视距，避免镜头剧烈晃动干扰手势与鼠标的 1:1 坐标映射
+          const targetZoom =
+            gestureMode === 'DAGENG'
+              ? 46
+              : gestureMode === 'LOTUS'
+              ? 38
+              : gestureMode === 'SHIELD'
+              ? 36
+              : 34;
+
+          smoothZoom.current = THREE.MathUtils.lerp(
+            smoothZoom.current,
+            targetZoom,
+            0.035
+          );
+
+          const idleSwayX =
+            isTracking || isPointerActive ? 0 : Math.sin(time * 0.35) * 1.5;
+          const idleSwayY =
+            isTracking || isPointerActive ? 1.5 : 1.5 + Math.cos(time * 0.3) * 1.0;
+
+          const desiredCamPos = new THREE.Vector3(
+            idleSwayX,
+            idleSwayY,
+            smoothZoom.current
+          );
+          smoothCamPos.current.lerp(desiredCamPos, 0.04);
+          camera.position.copy(smoothCamPos.current);
+
+          const desiredLookAt = new THREE.Vector3(0, 0, 0);
+          smoothLookAt.current.lerp(desiredLookAt, 0.05);
+          camera.lookAt(smoothLookAt.current);
+        });
+
+        return null;
+      }
+
+      // ==========================================
+      // 绚丽星空与灵气粒子环境 (Scene)
+      // ==========================================
+      function StarField() {
+        const starsRef = useRef(null);
+
+        const [positions, colors] = useMemo(() => {
+          const count = 2400;
+          const pos = new Float32Array(count * 3);
+          const col = new Float32Array(count * 3);
+          const c = new THREE.Color();
+
+          for (let i = 0; i < count; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const r = 85 + Math.random() * 45;
+
+            pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+            pos[i * 3 + 2] = r * Math.cos(phi);
+
+            const hueChoices = [0.55, 0.62, 0.12, 0.78, 0.45];
+            const hue = hueChoices[i % hueChoices.length];
+            c.setHSL(hue, 0.45, 0.55 + Math.random() * 0.45);
+            col[i * 3] = c.r;
+            col[i * 3 + 1] = c.g;
+            col[i * 3 + 2] = c.b;
+          }
+
+          return [pos, col];
+        }, []);
+
+        useFrame(({ clock }) => {
+          if (starsRef.current) {
+            starsRef.current.rotation.y = clock.getElapsedTime() * 0.012;
+            starsRef.current.rotation.x =
+              Math.sin(clock.getElapsedTime() * 0.008) * 0.05;
+          }
+        });
+
+        return (
+          <points ref={starsRef}>
+            <bufferGeometry>
+              <bufferAttribute
+                attach="attributes-position"
+                args={[positions, 3]}
+              />
+              <bufferAttribute attach="attributes-color" args={[colors, 3]} />
+            </bufferGeometry>
+            <pointsMaterial
+              size={0.35}
+              vertexColors
+              transparent
+              opacity={0.85}
+              sizeAttenuation
+            />
+          </points>
+        );
+      }
+
+      function SpiritParticles() {
+        const particlesRef = useRef(null);
+        const matRef = useRef(null);
+        const tempColor = useMemo(() => new THREE.Color(), []);
+
+        const positions = useMemo(() => {
+          const count = 280;
+          const pos = new Float32Array(count * 3);
+
+          for (let i = 0; i < count; i++) {
+            pos[i * 3] = (Math.random() - 0.5) * 68;
+            pos[i * 3 + 1] = (Math.random() - 0.5) * 46;
+            pos[i * 3 + 2] = (Math.random() - 0.5) * 46;
+          }
+
+          return pos;
+        }, []);
+
+        useFrame(({ clock }) => {
+          if (!particlesRef.current) return;
+          const { swordThemeKey } = useHandStore.getState();
+          const theme = SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+          const time = clock.getElapsedTime();
+
+          if (matRef.current) {
+            if (theme.isRainbow) {
+              tempColor.setHSL((time * 0.15) % 1, 0.9, 0.65);
+              matRef.current.color.copy(tempColor);
+            } else {
+              matRef.current.color.set(theme.particleColor);
+            }
+          }
+
+          const posArr =
+            particlesRef.current.geometry.attributes.position.array;
+
+          for (let i = 0; i < posArr.length / 3; i++) {
+            posArr[i * 3 + 1] += 0.025 + Math.sin(time + i) * 0.015;
+            posArr[i * 3] += Math.cos(time * 0.8 + i) * 0.01;
+
+            if (posArr[i * 3 + 1] > 23) {
+              posArr[i * 3 + 1] = -23;
+            }
+          }
+          particlesRef.current.geometry.attributes.position.needsUpdate = true;
+        });
+
+        return (
+          <points ref={particlesRef}>
+            <bufferGeometry>
+              <bufferAttribute
+                attach="attributes-position"
+                args={[positions, 3]}
+              />
+            </bufferGeometry>
+            <pointsMaterial
+              ref={matRef}
+              size={0.22}
+              color="#55ffaa"
+              transparent
+              opacity={0.65}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </points>
+        );
+      }
+
+      // 鼠标/触控 1:1 实时御剑交互
+      function PointerController() {
+        const { camera, gl } = useThree();
+        const setPointer = useHandStore((s) => s.setPointer);
+
+        useEffect(() => {
+          const domElement = gl.domElement;
+          let idleTimer = null;
+
+          const updateFromClientXY = (clientX, clientY) => {
+            const rect = domElement.getBoundingClientRect();
+            const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+            const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+            const vec = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera);
+            const dir = vec.sub(camera.position).normalize();
+            const dist = -camera.position.z / dir.z;
+            const worldPos = camera.position
+              .clone()
+              .add(dir.multiplyScalar(dist));
+
+            setPointer(worldPos, true);
+
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+              setPointer(worldPos, false);
+            }, 5000);
+          };
+
+          const onPointerMove = (e) => {
+            updateFromClientXY(e.clientX, e.clientY);
+          };
+
+          const onPointerDown = (e) => {
+            updateFromClientXY(e.clientX, e.clientY);
+          };
+
+          const onTouchMove = (e) => {
+            if (e.touches && e.touches.length > 0) {
+              updateFromClientXY(e.touches[0].clientX, e.touches[0].clientY);
+            }
+          };
+
+          domElement.addEventListener('pointermove', onPointerMove);
+          domElement.addEventListener('pointerdown', onPointerDown);
+          domElement.addEventListener('touchmove', onTouchMove, {
+            passive: true,
+          });
+
+          return () => {
+            clearTimeout(idleTimer);
+            domElement.removeEventListener('pointermove', onPointerMove);
+            domElement.removeEventListener('pointerdown', onPointerDown);
+            domElement.removeEventListener('touchmove', onTouchMove);
+          };
+        }, [camera, gl, setPointer]);
+
+        return null;
+      }
+
+      function Scene() {
+        return (
+          <React.Fragment>
+            <color attach="background" args={['#02050d']} />
+            <fog attach="fog" args={['#02050d', 35, 115]} />
+
+            <StarField />
+            <SpiritParticles />
+
+            <ambientLight intensity={0.2} color="#6699ff" />
+
+            <CameraController />
+            <PointerController />
+            <SwordSwarm />
+            <ShieldOrb />
+            <DivineLightning />
+            {/* 已彻底移除上下两大法阵圆盘 (MagicCircle) */}
+
+            <EffectComposer>
+              <Bloom
+                luminanceThreshold={0.15}
+                luminanceSmoothing={0.35}
+                intensity={2.15}
+                radius={0.68}
+                mipmapBlur
+              />
+            </EffectComposer>
+          </React.Fragment>
+        );
+      }
+
+      // ==========================================
+      // 高响应手势追踪帧循环 (HandController)
+      // ==========================================
+      let lastVideoTime = -1;
+
+      function HandController() {
+        const { camera } = useThree();
+        const setTarget = useHandStore((state) => state.setTarget);
+        const setTracking = useHandStore((state) => state.setTracking);
+        const setGestureMode = useHandStore((state) => state.setGestureMode);
+        const updatePath = useHandStore((state) => state.updatePath);
+
+        const pendingGesture = useRef(null);
+        const gestureStartTime = useRef(0);
+        const currentConfirmedGesture = useRef('LOTUS');
+        const smoothedWorldPos = useRef(new THREE.Vector3(0, 0, 0));
+        const hasInitializedPos = useRef(false);
+        const lastDetectedTime = useRef(0);
+
+        useFrame(({ clock }) => {
+          if (!globalLandmarker || !globalVideo || globalVideo.readyState < 2)
+            return;
+          if (globalVideo.currentTime === lastVideoTime) return;
+
+          lastVideoTime = globalVideo.currentTime;
+          const now = clock.getElapsedTime();
+          const results = globalLandmarker.detectForVideo(
+            globalVideo,
+            performance.now()
+          );
+
+          if (results.landmarks && results.landmarks.length > 0) {
+            lastDetectedTime.current = now;
+            setTracking(true);
+            const lm = results.landmarks[0];
+
+            // 1. 敏捷手势切换（0.12s 防抖）
+            const detectedGesture = detectGesture(lm);
+            if (detectedGesture) {
+              if (detectedGesture !== pendingGesture.current) {
+                pendingGesture.current = detectedGesture;
+                gestureStartTime.current = now;
+              } else if (
+                now - gestureStartTime.current > 0.12 &&
+                detectedGesture !== currentConfirmedGesture.current
+              ) {
+                currentConfirmedGesture.current = detectedGesture;
+                setGestureMode(detectedGesture);
+              }
+            }
+
+            // 2. 统一手掌中心锚点（手腕 + 中指根部 + 食指根部重心），切换手势时坐标不跳变
+            const wrist = lm[0];
+            const indexMcp = lm[5];
+            const middleMcp = lm[9];
+            const activeGesture = currentConfirmedGesture.current;
+
+            const anchorX =
+              activeGesture === 'DRAGON'
+                ? lm[8].x * 0.65 + middleMcp.x * 0.35
+                : (wrist.x + indexMcp.x + middleMcp.x) / 3;
+            const anchorY =
+              activeGesture === 'DRAGON'
+                ? lm[8].y * 0.65 + middleMcp.y * 0.35
+                : (wrist.y + indexMcp.y + middleMcp.y) / 3;
+
+            // 3. 人体工学有效区映射：将摄像头中心 [0.14, 0.86] 映射到全屏 [-1, 1]，无需伸手到边缘
+            const mapActiveRange = (val, margin = 0.14) => {
+              const clamped = THREE.MathUtils.clamp(val, margin, 1 - margin);
+              return (clamped - margin) / (1 - 2 * margin);
+            };
+
+            const normX = mapActiveRange(1 - anchorX, 0.14);
+            const normY = mapActiveRange(anchorY, 0.14);
+
+            const ndcX = normX * 2 - 1;
+            const ndcY = -(normY * 2 - 1);
+
+            const vec = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera);
+            const dir = vec.sub(camera.position).normalize();
+            const dist = -camera.position.z / dir.z;
+            const rawWorldPos = camera.position
+              .clone()
+              .add(dir.multiplyScalar(dist));
+
+            // 4. 速度自适应滤波：快速移动时零延迟紧跟，静止时消除摄像头抖动
+            if (!hasInitializedPos.current) {
+              smoothedWorldPos.current.copy(rawWorldPos);
+              hasInitializedPos.current = true;
+            } else {
+              const moveSpeed = smoothedWorldPos.current.distanceTo(rawWorldPos);
+              const adaptiveAlpha = THREE.MathUtils.clamp(
+                0.38 + moveSpeed * 0.12,
+                0.38,
+                0.92
+              );
+              smoothedWorldPos.current.lerp(rawWorldPos, adaptiveAlpha);
+            }
+
+            setTarget(smoothedWorldPos.current.clone());
+
+            if (activeGesture === 'DRAGON') {
+              updatePath(smoothedWorldPos.current);
+            }
+          } else {
+            // 丢帧缓冲：快速挥手导致短暂模糊时保持 0.4s，避免剑阵突然弹回中心
+            if (now - lastDetectedTime.current > 0.4) {
+              setTracking(false);
+              hasInitializedPos.current = false;
+            }
+          }
+        });
+
+        return null;
+      }
+
+      // ==========================================
+      // 横屏引导组件 (OrientationGuard)
+      // ==========================================
+      function OrientationGuard({ children }) {
+        const [isPortrait, setIsPortrait] = useState(false);
+        const [dismissed, setDismissed] = useState(false);
+
+        useEffect(() => {
+          const checkOrientation = () => {
+            let isVertical = false;
+            if (screen.orientation) {
+              isVertical = screen.orientation.type.includes('portrait');
+            } else if (typeof window.orientation !== 'undefined') {
+              isVertical = Math.abs(window.orientation) !== 90;
+            } else if (window.matchMedia) {
+              isVertical = window.matchMedia('(orientation: portrait)').matches;
+            } else {
+              isVertical = window.innerHeight > window.innerWidth;
+            }
+
+            const mobileCheck =
+              (navigator.userAgentData && navigator.userAgentData.mobile) ||
+              /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+                navigator.userAgent
+              ) ||
+              window.innerWidth < 768;
+
+            setIsPortrait(mobileCheck && isVertical);
+          };
+
+          checkOrientation();
+          window.addEventListener('orientationchange', checkOrientation);
+          window.addEventListener('resize', checkOrientation);
+          return () => {
+            window.removeEventListener('orientationchange', checkOrientation);
+            window.removeEventListener('resize', checkOrientation);
+          };
+        }, []);
+
+        if (isPortrait && !dismissed) {
+          return (
+            <React.Fragment>
+              {children}
+              <div
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  backgroundColor: 'rgba(2, 5, 13, 0.88)',
+                  backdropFilter: 'blur(8px)',
+                  color: '#00ff88',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  zIndex: 9999,
+                  textAlign: 'center',
+                  padding: '20px',
+                }}
+              >
+                <div style={{ fontSize: '48px', marginBottom: '16px' }}>
+                  📱➡️🔄
+                </div>
+                <h2 style={{ marginBottom: '10px', fontSize: '22px' }}>
+                  建议横屏体验更佳
+                </h2>
+                <p
+                  style={{
+                    color: '#cbd5e1',
+                    maxWidth: '300px',
+                    marginBottom: '26px',
+                    lineHeight: '1.6',
+                    fontSize: '14px',
+                  }}
+                >
+                  横屏模式下可完整欣赏万剑归宗与大庚剑阵全景。
+                </p>
+                <button
+                  onClick={() => setDismissed(true)}
+                  style={{
+                    padding: '10px 26px',
+                    background: 'rgba(0, 255, 136, 0.12)',
+                    border: '1px solid #00ff88',
+                    color: '#00ff88',
+                    borderRadius: '24px',
+                    fontSize: '14px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  继续体验 &gt;
+                </button>
+              </div>
+            </React.Fragment>
+          );
+        }
+
+        return <React.Fragment>{children}</React.Fragment>;
+      }
+
+      // ==========================================
+      // 剑身颜色选择器面板 (SwordColorPicker)
+      // ==========================================
+      function SwordColorPicker() {
+        const swordThemeKey = useHandStore((state) => state.swordThemeKey);
+        const setSwordThemeKey = useHandStore((state) => state.setSwordThemeKey);
+        const activeTheme =
+          SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+
+        return (
+          <div
+            className="glass-panel"
+            style={{
+              position: 'fixed',
+              top: '14px',
+              right: '14px',
+              padding: '10px 14px',
+              borderRadius: '16px',
+              zIndex: 120,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              maxWidth: isMobile ? '220px' : '270px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: '12px',
+                color: '#cbd5e1',
+                letterSpacing: '0.5px',
+              }}
+            >
+              <span>⚔️ 剑身灵韵</span>
+              <span
+                style={{
+                  color: activeTheme.bladeColor,
+                  fontWeight: 600,
+                  textShadow: `0 0 8px ${activeTheme.bladeColor}88`,
+                }}
+              >
+                {activeTheme.name}
+              </span>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '7px',
+              }}
+            >
+              {Object.values(SWORD_THEMES).map((item) => {
+                const isSelected = item.id === swordThemeKey;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setSwordThemeKey(item.id)}
+                    className="theme-btn"
+                    title={`${item.name} · ${item.subtitle}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 8px',
+                      borderRadius: '10px',
+                      border: isSelected
+                        ? `1.5px solid ${item.bladeColor}`
+                        : '1px solid rgba(255, 255, 255, 0.1)',
+                      background: isSelected
+                        ? 'rgba(255, 255, 255, 0.14)'
+                        : 'rgba(255, 255, 255, 0.04)',
+                      boxShadow: isSelected
+                        ? `0 0 12px ${item.bladeColor}66`
+                        : 'none',
+                      color: isSelected ? '#ffffff' : '#cbd5e1',
+                      fontSize: '11px',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      outline: 'none',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '12px',
+                        height: '12px',
+                        borderRadius: '50%',
+                        background: item.swatch,
+                        flexShrink: 0,
+                        boxShadow: `0 0 6px ${item.bladeColor}`,
+                      }}
+                    />
+                    <span>{item.name.slice(0, 2)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // 左上角状态与镜头开关 (StatusIndicator)
+      // ==========================================
+      function StatusIndicator() {
+        const isTracking = useHandStore((state) => state.isTracking);
+        const gestureMode = useHandStore((state) => state.gestureMode);
+        const swordThemeKey = useHandStore((state) => state.swordThemeKey);
+        const showWebcamPreview = useHandStore(
+          (state) => state.showWebcamPreview
+        );
+        const toggleWebcamPreview = useHandStore(
+          (state) => state.toggleWebcamPreview
+        );
+        const [errorMsg, setErrorMsg] = useState('');
+
+        const activeTheme =
+          SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+
+        useEffect(() => {
+          const timer = setInterval(() => {
+            if (window._handTrackingError && !errorMsg) {
+              setErrorMsg(window._handTrackingError);
+            }
+          }, 1000);
+          return () => clearInterval(timer);
+        }, [errorMsg]);
+
+        const getModeLabel = () => {
+          switch (gestureMode) {
+            case 'LOTUS':
+              return '🌸 莲花阵型';
+            case 'SHIELD':
+              return '🛡️ 护盾阵型';
+            case 'DAGENG':
+              return '⚔️ 大庚剑阵';
+            default:
+              return '🐉 游龙阵型';
+          }
+        };
+
+        return (
+          <div
+            style={{
+              position: 'fixed',
+              top: '14px',
+              left: '14px',
+              zIndex: 120,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              maxWidth: '280px',
+            }}
+          >
+            <div
+              className="glass-panel"
+              style={{
+                padding: '8px 14px',
+                borderRadius: '20px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                fontSize: '12px',
+              }}
+            >
+              <span
+                style={{
+                  color: activeTheme.bladeColor,
+                  fontWeight: 600,
+                  textShadow: `0 0 8px ${activeTheme.bladeColor}88`,
+                }}
+              >
+                {getModeLabel()}
+              </span>
+              <span style={{ opacity: 0.35 }}>|</span>
+              <span style={{ color: isTracking ? '#4ade80' : '#94a3b8' }}>
+                {isTracking ? '✋ 手势锁定' : '🖱️ 鼠标/自动'}
+              </span>
+              {!errorMsg && (
+                <button
+                  onClick={toggleWebcamPreview}
+                  style={{
+                    marginLeft: '2px',
+                    padding: '2px 8px',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    background: showWebcamPreview
+                      ? 'rgba(255,255,255,0.18)'
+                      : 'transparent',
+                    color: '#e2e8f0',
+                    fontSize: '11px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {showWebcamPreview ? '隐藏镜头' : '手势画面'}
+                </button>
+              )}
+            </div>
+
+            {errorMsg && (
+              <div
+                className="glass-panel"
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '10px',
+                  color: '#fca5a5',
+                  fontSize: '11px',
+                  lineHeight: '1.45',
+                }}
+              >
+                💡 {errorMsg}
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      // ==========================================
+      // 底部标题与阵法快捷切换栏 (UI)
+      // ==========================================
+      function UI() {
+        const gestureMode = useHandStore((state) => state.gestureMode);
+        const setGestureMode = useHandStore((state) => state.setGestureMode);
+        const isTracking = useHandStore((state) => state.isTracking);
+        const swordThemeKey = useHandStore((state) => state.swordThemeKey);
+
+        const activeTheme =
+          SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+
+        const modes = [
+          { id: 'LOTUS', label: '🌸 莲花' },
+          { id: 'DRAGON', label: '🐉 游龙' },
+          { id: 'SHIELD', label: '🛡️ 护盾' },
+          { id: 'DAGENG', label: '⚔️ 大庚剑阵' },
+        ];
+
+        const getHint = () => {
+          if (isTracking) {
+            switch (gestureMode) {
+              case 'DAGENG':
+                return '🤘 结印 · 大庚剑阵 · 辟邪神雷万剑归宗';
+              case 'LOTUS':
+                return '🖐️ 张掌 · 莲花现世 · 黄金螺旋剑轮';
+              case 'SHIELD':
+                return '✊ 握拳 · 剑盾护体 · 360°周天剑罡';
+              case 'DRAGON':
+              default:
+                return '👆 剑指 · 游龙随行 · 御剑破空';
+            }
+          }
+          return '移动鼠标御剑飞行 · 点击下方按钮或比出手势切换阵法';
+        };
+
+        return (
+          <div
+            style={{
+              position: 'fixed',
+              bottom: '22px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              textAlign: 'center',
+              zIndex: 120,
+              width: '92%',
+              maxWidth: '520px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '10px',
+            }}
+          >
+            <div>
+              <h1
+                style={{
+                  fontSize: isMobile ? '22px' : '28px',
+                  margin: '0 0 4px 0',
+                  letterSpacing: '4px',
+                  color: activeTheme.bladeColor,
+                  textShadow: `0 0 16px ${activeTheme.bladeColor}, 0 0 32px ${activeTheme.auraColor}88`,
+                  transition: 'color 0.35s, text-shadow 0.35s',
+                }}
+              >
+                {activeTheme.name}剑阵
+              </h1>
+              <p
+                style={{
+                  fontSize: '12px',
+                  margin: 0,
+                  color: '#cbd5e1',
+                  opacity: 0.85,
+                }}
+              >
+                {getHint()}
+              </p>
+            </div>
+
+            <div
+              className="glass-panel"
+              style={{
+                display: 'flex',
+                gap: '6px',
+                padding: '6px',
+                borderRadius: '26px',
+              }}
+            >
+              {modes.map((m) => {
+                const active = gestureMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => setGestureMode(m.id)}
+                    className="mode-btn"
+                    style={{
+                      padding: isMobile ? '6px 10px' : '7px 14px',
+                      borderRadius: '20px',
+                      border: active
+                        ? `1px solid ${activeTheme.bladeColor}`
+                        : '1px solid transparent',
+                      background: active
+                        ? `${activeTheme.bladeColor}26`
+                        : 'transparent',
+                      color: active ? '#ffffff' : '#cbd5e1',
+                      boxShadow: active
+                        ? `0 0 12px ${activeTheme.bladeColor}55`
+                        : 'none',
+                      fontSize: '12px',
+                      fontWeight: active ? 600 : 400,
+                      cursor: 'pointer',
+                      outline: 'none',
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
+
+      // ==========================================
+      // 摄像头手势预览窗口 (WebcamView)
+      // ==========================================
+      function WebcamView() {
+        const videoRef = useRef(null);
+        const [isReady, setIsReady] = useState(false);
+        const showWebcamPreview = useHandStore(
+          (state) => state.showWebcamPreview
+        );
+        const swordThemeKey = useHandStore((state) => state.swordThemeKey);
+        const activeTheme =
+          SWORD_THEMES[swordThemeKey] || SWORD_THEMES.BAMBOO;
+
+        useEffect(() => {
+          if (videoRef.current) {
+            initHandTracking(videoRef.current).then((success) => {
+              setIsReady(success);
+            });
+          }
+        }, []);
+
+        return (
+          <video
+            ref={videoRef}
+            style={{
+              position: 'fixed',
+              top: '62px',
+              left: '14px',
+              width: '150px',
+              height: '112px',
+              objectFit: 'cover',
+              borderRadius: '12px',
+              border: `1.5px solid ${
+                isReady ? activeTheme.bladeColor : 'rgba(255, 100, 100, 0.5)'
+              }`,
+              boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
+              transform: 'scaleX(-1)',
+              opacity: showWebcamPreview && isReady ? 0.88 : 0,
+              pointerEvents: 'none',
+              transition: 'opacity 0.3s ease',
+              zIndex: 115,
+            }}
+            autoPlay
+            playsInline
+            muted
+          />
+        );
+      }
+
+      // ==========================================
+      // 主应用入口 (App)
+      // ==========================================
+      function App() {
+        return (
+          <OrientationGuard>
+            <div style={{ width: '100vw', height: '100vh' }}>
+              <WebcamView />
+
+              <Canvas
+                camera={{ position: [0, 1.5, 36], fov: 60 }}
+                dpr={[1, 2]}
+                gl={{
+                  antialias: false,
+                  alpha: true,
+                  powerPreference: 'high-performance',
+                }}
+              >
+                <Scene />
+                <HandController />
+              </Canvas>
+
+              <StatusIndicator />
+              <SwordColorPicker />
+              <UI />
+            </div>
+          </OrientationGuard>
+        );
+      }
+
+      const root = createRoot(document.getElementById('root'));
+      root.render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>
+      );
+    </script>
+  </body>
+</html>
